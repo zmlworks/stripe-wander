@@ -1,0 +1,6 @@
+build/
+shots/
+*.o
+*.ini
+__pycache__/
+proto/
