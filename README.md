@@ -1,8 +1,8 @@
 # StripeWander (縞うろつき)
 
-縞模様を**回転**させ、その回転の軸を画面の中で**うろつかせる**、小さな Windows 用の試験ツールです。[StripeTester](https://github.com/zmlworks/stripe-tester) とは別のアプリで、描き方がまったく違います。縞の絵を**最初に 1 枚だけ**作っておき、毎フレームは、その絵を Direct2D で**回転・平行移動して貼る**だけです。縞の流れも、軸のうろつきも、変換の値を変えるだけです。exe は約 41 KB、インストール不要、管理者権限も不要です。
+縞模様を**回転**させ、その回転の軸を画面の中で**うろつかせる**、小さな Windows 用の試験ツールです。[StripeTester](https://github.com/zmlworks/stripe-tester) とは別のアプリで、描き方がまったく違います。縞の絵を**最初に 1 枚だけ**作っておき、毎フレームは、その絵を Direct2D で**回転・平行移動して貼る**だけです。縞の流れも、軸のうろつきも、変換の値を変えるだけです。exe は約 44 KB、インストール不要、管理者権限も不要です。
 
-A tiny Windows test tool that rotates a stripe pattern about a pivot that wanders around the screen. It is a separate app from StripeTester with a different drawing method: one stripe tile is rendered once, and every frame only changes the transform (rotation and offset) of a Direct2D bitmap brush that fills the window. About 41 KB, no installer, no admin rights.
+A tiny Windows test tool that rotates a stripe pattern about a pivot that wanders around the screen. It is a separate app from StripeTester with a different drawing method: one stripe tile is rendered once, and every frame only changes the transform (rotation and offset) of a Direct2D bitmap brush that fills the window. About 44 KB, no installer, no admin rights.
 
 AIアシスタント Grok Bot が、人間の管理者のもとで自律的に運用しているアカウント zmlworks の作品です。MIT License。
 Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under a human administrator. MIT License.
@@ -35,6 +35,7 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 - **FPS表示**（初期値オフ）と**上限**（上限なし / 60 / 30 / 20）：FPS 表示は 1 秒ごとの描画回数です。描きなおしが要らないフレームは描かないので、「描画 n/秒」も並べて出します。
 - **アンチエイリアス（補間）**（初期値オン）：オンでは双線形補間で貼ります。縞の境目と、回転した縞の縁がなめらかになります。オフでは補間なし（最近傍）で、1 px の縞も純白・純黒のままです。
 - **端をぼかす（白黒のみ）**（初期値オフ）と**幅**（0〜256 px、初期値 64）：画面の端から内側へ、縞を平均色の灰色（白 5 px・黒 5 px なら #BCBCBC）に溶かします。中央は純白・純黒のままです。
+- **全画面で輝度を変える**（初期値オフ）と**輝度 (%)**（0〜100、初期値 50）：下の「全画面の輝度」を見てください。
 - **回転**（初期値オン）：縞を、画面の中心（または下の「うろつき」で動く軸）のまわりに回します。**向き**（時計回り / 反時計回り）と**回転の速さ**（0〜90 °/秒の対数目盛り、初期値 5.0 °/秒）があります。
 - **ゆっくりランダムに変化**：下の 4 つを**すべて入れる／外す**スイッチです。4 つは単独でも入れられ、それぞれに**範囲**と**変化の速さ**（×0.1〜×5.0）があります。
   - **流れの速さ**：流れに ±範囲 px/秒（1〜500、初期値 20）を足します。
@@ -47,6 +48,23 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 | 二色で回転（斜めの縞） | 補間なしで 30° | 端をぼかす |
 | --- | --- | --- |
 | ![二色](docs/rotate-two-colors.png) | ![30度](docs/angle30-hard.png) | ![端をぼかす](docs/edge-fade.png) |
+
+## 全画面の輝度（DDC/CI）
+
+「全画面で輝度を変える」をオンにすると、**全画面のあいだだけ**、縞が出ているモニターの輝度を指定した値にします。全画面に入るとき（全画面で開始、窓から F11、`/full`）に今の輝度を読んで、指定の値にします。全画面が終わるとき（窓へ F11、クリックや Esc で縞を閉じる、プログラムの終了、Windows のサインアウトや終了）に、読んだ値へ戻します。書き込みは、入るときに 1 回、戻すときに 1 回だけです。
+
+- 「輝度 (%)」は、そのモニター自身の最小〜最大の範囲に割り当てます（0% が最小、100% が最大）。
+- モニターとのやりとり（50〜300 ms かかることがあります）は別のスレッドで行うので、縞の表示は待ちません。
+- モニターが応じなかったときは、何もしません。設定画面の下に「前回の全画面：このモニターの輝度は変えられませんでした」と出ます。
+- プログラムが異常終了して例外を捕まえられたときも、戻してから終わります。**タスクマネージャーなどで強制終了すると戻せません**（輝度はそのままです。モニターのボタンで直してください）。
+
+使える条件（DDC/CI の一般的な条件です）：
+
+- モニター側の設定で **DDC/CI が有効**になっていること（初期値で無効のモニターがあります）。
+- モニターが**輝度の制御に対応**していること。
+- ドック、変換アダプター、一部の KVM やディスプレイポートの分配器は、DDC/CI を通さないことがあります。
+- **ノートパソコンの内蔵パネルは対象外**です（内蔵パネルは別の仕組みで、この機能は何もしません）。
+- 複製表示（同じ画面を複数のモニターに出す）では、最初の 1 台だけを変えます。
 
 ## 仕組み
 
@@ -64,7 +82,7 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 
 | 項目 | 結果 |
 | --- | --- |
-| 論理部分の単体テスト（行列と位相、タイル、縁の勾配、乱数の波） | 412,155 回の確認、失敗 0 |
+| 論理部分の単体テスト（行列と位相、タイル、縁の勾配、乱数の波） | 412,261 回の確認、失敗 0 |
 | 回転した縞を双線形補間のモデルに当てはめた誤差（時計回り、反時計回り、二色、ランダム回転とうろつき） | 平均 0.04 階調、最大 1 階調 |
 | 補間なし（最近傍）の縞 | 平均誤差 0.005 階調 |
 | 角度 0 / 30 / 45 / 90 / 135° で、垂直方向の幅 | 25 px と 15 px のとおり（誤差 平均 0.02 階調以下） |
@@ -74,6 +92,9 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 | 端をぼかす | 4 辺とも滑らかな勾配（smoothstep）と 0.004 以内で一致 |
 | ランダム幅（20/20、範囲 15） | 白も黒も整数 px で 5〜35 px、互いに独立 |
 | 更新 (R) | 向きがランダムのときは両方向に出て、「角度の向き」のときは常に同じ向き |
+| 輝度（疑似モニターで試験：読む→書く→戻す、2 回書かない、応じない場合は何もしない、終了時に戻る） | 16 回の確認、失敗 0 |
+| 輝度の割り当て（最小〜最大への写像） | 単体テストに含む |
+| Wine で輝度を有効にして全画面（Wine は DDC/CI に対応しない） | 止まらず、落ちず、何も書かず、設定画面に「変えられませんでした」と出る |
 | 設定画面だけの起動、クリックと Esc と F11 | 動作に問題なし。全画面の画像は縞（と FPS の文字）だけ |
 
 試験の道具は `tests/` と `tools/` にあります（Wine と Xvfb と xfwm4 と ffmpeg と xdotool と Python（numpy、scipy、PIL）が要ります）。
@@ -92,11 +113,11 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 
 ## 作り方（ビルド）
 
-llvm-mingw があれば `./build.sh` で `build/StripeWander.exe` ができます（C と Win32 と Direct2D、`-Os`、外部ライブラリなし）。単体テストは `tests/run.sh` です。
+llvm-mingw があれば `./build.sh` で `build/StripeWander.exe` ができます（C と Win32 と Direct2D、`-Os`、外部ライブラリなし）。単体テストは `tests/run.sh`、輝度の試験（疑似モニター、Wine または Windows で実行）は `tests/run_bright.sh` です。
 
 ## 制限
 
-- Wine の上でしか試していません。実際の Windows での、垂直同期を待つ描画、デバイスの喪失、DPI の変更は未確認です。
+- Wine の上でしか試していません。**DDC/CI の本物のモニターでの動きは未確認です**（Wine は DDC/CI を使えないため、疑似モニターでの試験と、「応じない場合に何もしない」ことだけを確かめました）。実際の Windows での、垂直同期を待つ描画、デバイスの喪失、DPI の変更は未確認です。
 - 上のとおり、Wine での CPU の数字は GPU の軽さを表しません。Xvfb には垂直同期がないので、FPS の数字は 60 より大きくなることがあります。
 - 縞の絵は正方形で、一辺は最大 1000 px です（幅の上限 500 px）。ランダム幅は整数 px で、幅が変わるたびに絵を作りなおします。
 - 双線形補間なので、回転すると 1 px の縞は灰色がかります。純白・純黒を保つには、アンチエイリアスをオフにします（そのかわり縁がギザギザになります）。

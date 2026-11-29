@@ -17,6 +17,7 @@
 #include <dwrite.h>
 #include <math.h>
 #include "logic.h"
+#include "bright.h"
 
 #define MAIN_CLASS L"zmlworks.StripeWander"
 #define SET_CLASS  L"zmlworks.StripeWander.Settings"
@@ -32,7 +33,7 @@ static const GUID kIidDWriteFactory = { 0xb859ee5a, 0xd838, 0x4b5b, { 0xa2, 0xe8
 enum {
     ID_BW = 100, ID_TWO, ID_COLA, ID_COLB, ID_WA, ID_WB, ID_SPEED, ID_ANGLE, ID_DIR,
     ID_RESHUFFLE, ID_PAUSE, ID_GOWIN, ID_GOFULL, ID_AA, ID_FADE, ID_FADEW,
-    ID_FPS, ID_CAP, ID_ROT, ID_ROTBAR, ID_ROTVAL, ID_ROTDIR, ID_MASTER,
+    ID_FPS, ID_CAP, ID_ROT, ID_ROTBAR, ID_ROTVAL, ID_ROTDIR, ID_MASTER, ID_BRION, ID_BRI, ID_BRINOTE,
     ID_SPIN = 200,
     ID_RON = 500, ID_RRNG = 510, ID_RRNGV = 520, ID_RSPD = 530, ID_RSPDV = 540   /* + 0..3 */
 };
@@ -46,12 +47,13 @@ typedef struct {
     int fade, fadew;          /* white/black only: edge fade on/off and width in px */
     int rot, rotspd, rotcw;   /* rotation, speed in 0.01 deg/s, clockwise */
     int ron[4], rng[4], rsp[4];   /* random change of flow, rotation, pivot, widths: on, range, change speed in 0.01 */
+    int brion, bri;           /* full screen only: change the monitor brightness (DDC/CI) to bri % */
     int fps, cap;             /* show the frame rate; frame rate cap, index into kCap */
     int wx, wy, ww, wh;       /* window placement when not full screen */
 } Cfg;
 
 static Cfg gc = { 0, RGB(255, 160, 0), RGB(0, 40, 140), 5, 5, 10, 0, 0, 1,
-                  0, 64, 1, 500, 1, { 0 }, { 20, 500, 100, 3 }, { 100, 100, 100, 100 }, 0, 0,
+                  0, 64, 1, 500, 1, { 0 }, { 20, 500, 100, 3 }, { 100, 100, 100, 100 }, 0, 50, 0, 0,
                   CW_USEDEFAULT, CW_USEDEFAULT, 1280, 720 };
 
 static const int     kCap[4] = { 0, 60, 30, 20 };
@@ -126,6 +128,8 @@ static void load(void)
     gc.angle = geti(L"Angle", 0, 0, 359);
     gc.dirmode = geti(L"Direction", 0, 0, 2);
     gc.aa = geti(L"AntiAlias", 1, 0, 1);
+    gc.brion = geti(L"BrightnessChange", 0, 0, 1);
+    gc.bri = geti(L"Brightness", 50, 0, 100);
     gc.fps = geti(L"ShowFps", 0, 0, 1);
     gc.cap = geti(L"FpsCap", 0, 0, 3);
     gc.rot = geti(L"Rotate", 1, 0, 1);
@@ -154,6 +158,7 @@ static void save(void)
     puti(L"Mode", gc.mode); puti(L"ColorA", gc.ca); puti(L"ColorB", gc.cb);
     puti(L"WidthA", gc.wa); puti(L"WidthB", gc.wb); puti(L"Speed", gc.speed);
     puti(L"Angle", gc.angle); puti(L"Direction", gc.dirmode); puti(L"AntiAlias", gc.aa);
+    puti(L"BrightnessChange", gc.brion); puti(L"Brightness", gc.bri);
     puti(L"ShowFps", gc.fps); puti(L"FpsCap", gc.cap);
     puti(L"Rotate", gc.rot); puti(L"RotateSpeed", gc.rotspd); puti(L"RotateClockwise", gc.rotcw);
     for (i = 0; i < 4; i++) {
@@ -425,6 +430,9 @@ static void sync_ui(void)
     SetDlgItemInt(gSet, ID_FADEW, gc.fadew, FALSE);
     enable(ID_FADE, !gc.mode);
     enable(ID_FADEW, !gc.mode && gc.fade);
+    check(ID_BRION, gc.brion);
+    SetDlgItemInt(gSet, ID_BRI, gc.bri, FALSE);
+    enable(ID_BRI, gc.brion);
     check(ID_PAUSE, gPaused);
     gSync = 0;
 }
@@ -483,14 +491,15 @@ static void set_num(int id, int v)
     case ID_WB:    gc.wb = v; widths(); set_pattern(); break;
     case ID_FADEW: gc.fadew = v; redraw(); break;
     case ID_SPEED: gc.speed = v; break;
+    case ID_BRI:   gc.bri = v; break;
     case ID_ANGLE: gc.angle = v; rot_reset(); redraw(); break;
     }
 }
 
 static void numeric(int id, int code)
 {
-    static const int lo[] = { 1, 1, 1, 0, 0 }, hi[] = { W_MAX, W_MAX, SPEED_MAX, 359, FADE_MAX };
-    int k = id == ID_WA ? 0 : id == ID_WB ? 1 : id == ID_SPEED ? 2 : id == ID_ANGLE ? 3 : 4, v;
+    static const int lo[] = { 1, 1, 1, 0, 0, 0 }, hi[] = { W_MAX, W_MAX, SPEED_MAX, 359, FADE_MAX, 100 };
+    int k = id == ID_WA ? 0 : id == ID_WB ? 1 : id == ID_SPEED ? 2 : id == ID_ANGLE ? 3 : id == ID_FADEW ? 4 : 5, v;
     BOOL ok;
     if (gSync) return;
     v = (int)GetDlgItemInt(gSet, id, &ok, FALSE);
@@ -513,11 +522,14 @@ static void set_paused(int p)
 static void show_stripes(int full)
 {
     MONITORINFO mi = { sizeof mi };
+    HMONITOR mon;
     int vis = IsWindowVisible(gMain);
     if (vis && full == gFull) { SetForegroundWindow(gMain); return; }
     if (full) {
         if (vis && !gFull) GetWindowRect(gMain, &gWin);
-        GetMonitorInfoW(MonitorFromWindow(vis ? gMain : gSet, MONITOR_DEFAULTTONEAREST), &mi);
+        mon = MonitorFromWindow(vis ? gMain : gSet, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(mon, &mi);
+        if (gc.brion) bright_enter(gSet, mon, gc.bri);
         ShowWindow(gSet, SW_HIDE);
         SetWindowLongPtrW(gMain, GWL_STYLE, WS_POPUP | WS_VISIBLE);
         SetWindowPos(gMain, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
@@ -525,6 +537,7 @@ static void show_stripes(int full)
                      SWP_FRAMECHANGED | SWP_SHOWWINDOW);
         SetForegroundWindow(gMain);
     } else {
+        bright_leave();
         SetWindowLongPtrW(gMain, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
         SetWindowPos(gMain, HWND_NOTOPMOST, gWin.left, gWin.top, gWin.right - gWin.left,
                      gWin.bottom - gWin.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
@@ -541,6 +554,7 @@ static void show_stripes(int full)
 static void hide_stripes(void)
 {
     if (!gFull) GetWindowRect(gMain, &gWin);
+    bright_leave();
     gFull = 0;
     ShowWindow(gMain, SW_HIDE);
     ShowWindow(gSet, SW_SHOW);
@@ -566,7 +580,7 @@ static LRESULT CALLBACK set_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             set_pattern();
             break;
         case ID_COLA: case ID_COLB: pick_color(id); break;
-        case ID_WA: case ID_WB: case ID_SPEED: case ID_ANGLE: case ID_FADEW: numeric(id, code); break;
+        case ID_WA: case ID_WB: case ID_SPEED: case ID_ANGLE: case ID_FADEW: case ID_BRI: numeric(id, code); break;
         case ID_DIR:
             if (code == CBN_SELCHANGE) {
                 gc.dirmode = (int)SendMessageW((HWND)lp, CB_GETCURSEL, 0, 0);
@@ -601,6 +615,10 @@ static LRESULT CALLBACK set_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             random_changed();
             break;
         }
+        case ID_BRION:
+            gc.brion = IsDlgButtonChecked(w, ID_BRION) == BST_CHECKED;
+            sync_ui();
+            break;
         case ID_GOWIN:  show_stripes(0); break;
         case ID_GOFULL: show_stripes(1); break;
         case ID_RESHUFFLE: reshuffle(); break;
@@ -623,6 +641,15 @@ static LRESULT CALLBACK set_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_DRAWITEM:
         draw_swatch((const DRAWITEMSTRUCT *)lp);
         return TRUE;
+    case WM_APP: {                   /* the brightness worker: what happened */
+        static const wchar_t *t[] = { L"", L"前回の全画面：輝度を変えました", L"前回の全画面：輝度を変えて、元に戻しました",
+                                      L"前回の全画面：このモニターの輝度は変えられませんでした" };
+        SetDlgItemTextW(w, ID_BRINOTE, t[clampi((int)wp, 0, 3)]);
+        return 0;
+    }
+    case WM_ENDSESSION:
+        if (wp) bright_end();
+        return 0;
     case WM_CLOSE:                   /* closing the settings ends the program */
         if (!gFull && IsWindowVisible(gMain)) GetWindowRect(gMain, &gWin);
         save();
@@ -643,7 +670,7 @@ static void make_settings(void)
     gFont = CreateFontW(-MulDiv(9, gDpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
                         CLEARTYPE_QUALITY, 0, L"Yu Gothic UI");
     rc.right = S(440);
-    rc.bottom = S(544);
+    rc.bottom = S(600);
     AdjustWindowRectExForDpi(&rc, st, FALSE, ex_style, gDpi);
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     gSet = CreateWindowExW(ex_style, SET_CLASS, L"縞うろつき 設定", st, wa.left + S(24), wa.top + S(24),
@@ -698,9 +725,12 @@ static void make_settings(void)
     }
     ctl(L"BUTTON", L"更新 (R)", BS_PUSHBUTTON | WS_TABSTOP, 0, 12, 450, 120, 28, ID_RESHUFFLE);
     ctl(L"BUTTON", L"一時停止 (Space)", BS_AUTOCHECKBOX | WS_TABSTOP, 0, 140, 450, 140, 28, ID_PAUSE);
+    ctl(L"BUTTON", L"全画面で輝度を変える", BS_AUTOCHECKBOX | WS_TABSTOP, 0, 12, 486, 200, 24, ID_BRION);
+    number(L"輝度 (%)", 486, ID_BRI, 0, 100, gc.bri, 222, 292);
+    ctl(L"STATIC", L"", SS_CENTERIMAGE, 0, 12, 512, 416, 20, ID_BRINOTE);
     ctl(L"STATIC", L"縞の上のクリックか Esc で縞を閉じて、ここへ戻ります\n"
         L"F11 全画面と窓の切り替え　Space 一時停止　↑↓ 速さ　1〜4 角度　R 更新\n"
-        L"うろつき：回転の軸が画面の中を動きます。幅と速さは縞に垂直に測ります", 0, 0, 12, 486, 416, 54, -1);
+        L"うろつき：回転の軸が画面の中を動きます。幅と速さは縞に垂直に測ります", 0, 0, 12, 538, 416, 54, -1);
     sync_ui();
 }
 
@@ -825,6 +855,9 @@ static LRESULT CALLBACK main_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_CLOSE:
         hide_stripes();
         return 0;
+    case WM_ENDSESSION:
+        if (wp) bright_end();
+        return 0;
     case WM_ENTERSIZEMOVE:
         SetTimer(w, TIMER_ID, 16, NULL);
         return 0;
@@ -836,6 +869,14 @@ static LRESULT CALLBACK main_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         return 0;
     }
     return DefWindowProcW(w, m, wp, lp);
+}
+
+/* a crash while the brightness is changed: put it back before the process goes */
+static LONG WINAPI crashed(EXCEPTION_POINTERS *e)
+{
+    (void)e;
+    bright_end();
+    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 /* wait for the next vertical sync (a short sleep when there is no compositor to wait for) */
@@ -857,6 +898,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     (void)prev; (void)show;
 
     gInst = inst;
+    SetUnhandledExceptionFilter(crashed);
     InitCommonControlsEx(&icc);
     QueryPerformanceFrequency(&f);
     gFreq = f.QuadPart;
@@ -908,7 +950,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     for (;;) {
         LARGE_INTEGER a, b;
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
-            if (msg.message == WM_QUIT) return (int)msg.wParam;
+            if (msg.message == WM_QUIT) { bright_end(); return (int)msg.wParam; }
             if (gSet && IsDialogMessageW(gSet, &msg)) continue;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);

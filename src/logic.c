@@ -83,3 +83,11 @@ void sw_pivot(double t, double w, double h, unsigned long long seed, double out[
     out[0] = mx + rw * (0.5 + 0.5 * nx);
     out[1] = my + rh * (0.5 + 0.5 * ny);
 }
+
+unsigned sw_bright_map(unsigned lo, unsigned hi, int pct)
+{
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    if (hi <= lo) return lo;
+    return lo + ((hi - lo) * (unsigned)pct + 50) / 100;
+}

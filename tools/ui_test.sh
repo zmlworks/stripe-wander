@@ -8,7 +8,7 @@ WINE=${WINE:-/home/box/tools/wine-11.22-amd64-wow64/bin/wine}
 export WINEPREFIX=${WINEPREFIX:-$HOME/.wine-st} WINEDEBUG=-all
 mkdir -p shots build/run
 cp build/StripeWander.exe build/run/
-printf '[Wander]\nSpeed=1\nWidthA=5\nWidthB=5\nShowFps=1\nRotate=0\nAntiAlias=0\n' > build/run/StripeWander.ini
+printf '[Wander]\nSpeed=1\nWidthA=5\nWidthB=5\nShowFps=1\nRotate=0\nAntiAlias=0\nBrightnessChange=1\nBrightness=30\n' > build/run/StripeWander.ini
 cd build/run
 timeout 150 xvfb-run -a -s "-screen 0 1280x900x24" sh -c "
   grab() { ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x900 -i \$DISPLAY -frames:v 1 -update 1 $ROOT/shots/\$1.png; }

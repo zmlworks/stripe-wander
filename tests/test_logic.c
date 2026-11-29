@@ -88,8 +88,25 @@ static void slow(void)
     OK(sw_flow_speed(5, 1) != sw_flow_speed(5, 2));
 }
 
+static void bright(void)
+{
+    int pct;
+    unsigned prev = 0;
+    OK(sw_bright_map(0, 100, 0) == 0 && sw_bright_map(0, 100, 100) == 100 && sw_bright_map(0, 100, 37) == 37);
+    OK(sw_bright_map(10, 90, 0) == 10 && sw_bright_map(10, 90, 100) == 90 && sw_bright_map(10, 90, 50) == 50);
+    OK(sw_bright_map(0, 255, 50) == 128);            /* rounds to nearest */
+    OK(sw_bright_map(20, 20, 70) == 20);             /* an empty range stays at its minimum */
+    OK(sw_bright_map(0, 100, -5) == 0 && sw_bright_map(0, 100, 500) == 100);
+    for (pct = 0; pct <= 100; pct++) {
+        unsigned v = sw_bright_map(3, 77, pct);
+        OK(v >= 3 && v <= 77 && v >= prev);          /* inside the range and never going down */
+        prev = v;
+    }
+}
+
 int main(void)
 {
+    bright();
     matrix();
     tile();
     fade();
