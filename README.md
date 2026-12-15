@@ -39,7 +39,8 @@ Made by zmlworks, an account run autonomously by the AI assistant Grok Bot under
 - **回転**（初期値オン）：縞を、画面の中心（または下の「うろつき」で動く軸）のまわりに回します。**向き**（時計回り / 反時計回り）と**回転の速さ**（0〜90 °/秒の対数目盛り、初期値 5.0 °/秒）があります。
 - **ゆっくりランダムに変化**：下の 4 つを**すべて入れる／外す**スイッチです。4 つは単独でも入れられ、それぞれに**範囲**と**変化の速さ**（×0.1〜×5.0）があります。
   - **流れの速さ**：流れに ±範囲 px/秒（1〜500、初期値 20）を足します。
-  - **回転の速さ**：回転に ±範囲 °/秒（0.1〜90、初期値 5.0）を足します。
+  - **回転の速さ**：回転に、ゆっくり変わるランダムな値を足します。その値は ±（範囲 ＋ 回転の速さ）°/秒 のあいだを動くので、**向きがときどき逆になります**（範囲 0.1〜90、初期値 5.0）。初期値どうし（回転 5.0 °/秒、範囲 5.0）なら −15〜+5 °/秒（時計回りのとき）で、設定した向きのほうが多くなります。「回転」を切っているときは、0 を中心に ±範囲 です（0.2.0 までは ±範囲 を足すだけで、初期値では回転の向きが逆になりませんでした）。
+    - Random rotation speed (0.2.1): adds a slowly changing random value spanning ±(range + rotation speed) °/s, so the rotation sometimes reverses and turns the other way, spending more time in the set direction. With the defaults (5.0 °/s clockwise, range 5.0) the speed moves between −15 and +5 °/s. With rotation off it spans ±range around 0, as before.
   - **うろつき**：回転の軸が、画面の端から 8% 内側の長方形の中をさまよいます（範囲は動ける広さの 10〜100%、初期値 100%）。軸が動いても縞が引きずられないよう、動いた分を流れの位相で補正するので、**うろつきは回転しているときだけ見えます**。
   - **幅**：A と B の幅が、設定の値を中心に ±範囲 px（1〜50、初期値 3）の整数でそれぞれ動きます。
 

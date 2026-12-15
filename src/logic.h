@@ -26,6 +26,10 @@ double sw_flow_speed(double t, unsigned long long seed);
 double sw_rot_speed(double t, unsigned long long seed);
 void sw_pivot(double t, double w, double h, unsigned long long seed, double out[2]);
 
+/* signed rotation speed in deg/s (counter-clockwise positive): base is the rotation setting (0 when it is off);
+ * with the random change on, a slow random value spans base -+ (range + |base|), so both directions occur */
+double sw_rotation(double base, int random_on, double range, double t, unsigned long long seed);
+
 /* monitor brightness: pct (0..100) mapped onto the monitor's own min..max range */
 unsigned sw_bright_map(unsigned lo, unsigned hi, int pct);
 

@@ -72,6 +72,12 @@ double sw_rot_speed(double t, unsigned long long seed)
     return 5 * shape(wave(t, seed, per, kAmp, 0xF20));
 }
 
+double sw_rotation(double base, int random_on, double range, double t, unsigned long long seed)
+{
+    if (!random_on) return base;
+    return base - sw_rot_speed(t, seed) / 5 * (range + fabs(base));
+}
+
 void sw_pivot(double t, double w, double h, unsigned long long seed, double out[2])
 {
     static const double px[3] = { 41, 63, 89 }, py[3] = { 47, 71, 97 };

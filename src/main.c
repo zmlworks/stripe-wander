@@ -763,8 +763,7 @@ static int tick(void)
         need = 1;
         p = gWA + gWB;
     }
-    if (gc.rot) w = (gc.rotcw ? -1 : 1) * gc.rotspd / 100.0;
-    if (gc.ron[1]) w -= sw_rot_speed(ts[1], gWseed) / 5 * gc.rng[1] / 100.0;
+    w = sw_rotation(gc.rot ? (gc.rotcw ? -1 : 1) * gc.rotspd / 100.0 : 0, gc.ron[1], gc.rng[1] / 100.0, ts[1], gWseed);
     gTheta += w * 0.01745329252 * dt;
     pv[0] = gCW / 2.0;
     pv[1] = gCH / 2.0;

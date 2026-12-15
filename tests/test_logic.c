@@ -88,6 +88,36 @@ static void slow(void)
     OK(sw_flow_speed(5, 1) != sw_flow_speed(5, 2));
 }
 
+static void rotation(void)
+{
+    unsigned long long seeds[] = { 1, 2, 12345, 0xDEADBEEFCAFEULL };
+    int si, i, cw, same = 1;
+    for (si = 0; si < 4; si++)
+        for (i = 0; i < 2000; i++) {            /* random off: exactly the setting, either direction */
+            double t = i / 8.0;
+            OK(sw_rotation(-5, 0, 5, t, seeds[si]) == -5 && sw_rotation(5, 0, 5, t, seeds[si]) == 5);
+            OK(sw_rotation(0, 0, 5, t, seeds[si]) == 0);
+            /* rotation off, random on: as before, the random value itself (both directions) */
+            same &= sw_rotation(0, 1, 5, t, seeds[si]) == -sw_rot_speed(t, seeds[si]);
+        }
+    OK(same);
+    for (cw = 0; cw < 2; cw++) {                 /* defaults: 5 deg/s clockwise or counter-clockwise, range 5 */
+        double base = cw ? -5 : 5, lo = 99, hi = -99;
+        int pos = 0, neg = 0;
+        for (si = 0; si < 4; si++)
+            for (i = 0; i < 40000; i++) {        /* 5000 s at 1/8 s */
+                double w = sw_rotation(base, 1, 5, i / 8.0, seeds[si]);
+                if (w < lo) lo = w;
+                if (w > hi) hi = w;
+                if (w > 0.5) pos++; else if (w < -0.5) neg++;
+            }
+        printf("random rotation, base %+.0f deg/s: %.2f .. %.2f deg/s, clockwise %d, counter-clockwise %d samples\n",
+               base, lo, hi, neg, pos);
+        OK(pos > 1000 && neg > 1000);            /* both directions occur */
+        OK(lo >= -15 - 1e-9 && hi <= 15 + 1e-9);
+    }
+}
+
 static void bright(void)
 {
     int pct;
@@ -111,6 +141,7 @@ int main(void)
     tile();
     fade();
     slow();
+    rotation();
     printf("%d checks, %d failed\n", n, fails);
     return fails != 0;
 }
